@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Builds the two prototype pages from copies of the live site.
+
+  index.html     the "University FAQs" hub page (new)
+  homepage.html  the homepage with the announcements row removed and one
+                 "University FAQs" link in the umbrella nav, menu and footer
+
+Run fetch (python3 build.py fetch) to refresh src/ and ngn/ from the live
+site, then python3 build.py to rebuild the pages. Header, footer, stylesheets
+and theme scripts are the live site's own; only url() paths are made absolute.
+"""
+import html
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.parse import urljoin
+
+ROOT = Path(__file__).parent
+SRC = ROOT / "src"
+ORIGIN = "https://news.northeastern.edu"
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+HUB_LABEL = "University FAQs"
+HUB_HREF = "./"
+
+# Order: most recently updated first. Copy is drawn from each FAQ's own
+# sections and questions; dates are the "Last updated" line on each page.
+FAQS = [
+    {
+        "title": "Federal Landscape",
+        "href": f"{ORIGIN}/federal-landscape-faq/",
+        "updated": "December 2, 2026",
+        "blurb": "How changes in federal policy affect research and teaching, student support, immigration and international issues, and belonging at Northeastern.",
+        "image": f"{ORIGIN}/wp-content/uploads/2025/01/research_1400.jpg",
+        "alt": "Researchers in blue lab coats work at benches in a Northeastern laboratory.",
+        "sections": [
+            ("General", "#general"),
+            ("Research and Teaching", "#research-and-teaching"),
+            ("Student Support", "#student-support"),
+            ("Immigration and International Issues", "#immigration-and-international-issues"),
+            ("Belonging", "#belonging"),
+        ],
+    },
+    {
+        "title": "Marymount Manhattan College Merger",
+        "href": f"{ORIGIN}/marymount-manhattan-college-merger-faq/",
+        "updated": "July 9, 2025",
+        "blurb": "Why Marymount Manhattan College merged with Northeastern, and what it means for the college’s name and its campus in New York City.",
+        "image": f"{ORIGIN}/wp-content/uploads/2024/05/Marymount1400.jpg",
+        "alt": "The Marymount Manhattan College building in New York City.",
+    },
+    {
+        "title": "Safe Campuses, Civil Discourse",
+        "href": f"{ORIGIN}/safe-campuses-civil-discourse-faq/",
+        "updated": "October 28, 2024",
+        "blurb": "University policy on demonstrations and campus safety, and how to report bias, harassment or discrimination.",
+        "image": f"{ORIGIN}/wp-content/uploads/2023/12/neu_4f22p968g.jpg",
+        "alt": "Northeastern’s Boston campus.",
+    },
+]
+
+
+def curl(url: str) -> bytes:
+    return subprocess.run(["curl", "-sSL", "-A", UA, url], check=True, capture_output=True).stdout
+
+
+def fetch() -> None:
+    SRC.mkdir(exist_ok=True)
+    bust = int(time.time())  # the edge cache can serve a months-old copy
+    (SRC / "home.html").write_bytes(curl(f"{ORIGIN}/?proto={bust}"))
+    (SRC / "shell.html").write_bytes(curl(f"{ORIGIN}/federal-landscape-faq/?proto={bust}"))
+
+
+# --- assets ---------------------------------------------------------------
+
+assets: dict[str, str] = {}  # live URL -> local path
+
+
+def localize(url: str, kind: str) -> str:
+    url = html.unescape(url)
+    if url.startswith("//"):
+        url = "https:" + url
+    if url not in assets:
+        ext = "css" if kind == "css" else "js"
+        folder = ROOT / "ngn" / ("js" if kind == "js" else "")
+        folder.mkdir(parents=True, exist_ok=True)
+        n = sum(1 for v in assets.values() if v.endswith("." + ext)) + 1
+        rel = f"ngn/{'js/' if kind == 'js' else ''}{n:02d}.{ext}"
+        if not (ROOT / rel).exists() or "fetch" in sys.argv:
+            body = curl(url).decode("utf-8", "replace")
+            if kind == "css":
+                base = url.split("?")[0]
+                body = re.sub(
+                    r"url\(\s*(['\"]?)(?!data:|https?:|//|#)([^'\")]+)\1\s*\)",
+                    lambda m: f"url({m.group(1)}{urljoin(base, m.group(2))}{m.group(1)})",
+                    body,
+                )
+            (ROOT / rel).write_text(body)
+        assets[url] = rel
+    return assets[url]
+
+
+def is_theme_script(src: str) -> bool:
+    src = html.unescape(src)
+    ours = "ngn-theme/build" in src or "ngn-app/build" in src
+    return ours and "adobe-target" not in src
+
+
+# --- shared page surgery --------------------------------------------------
+
+
+def strip_and_localize(page: str, title: str) -> str:
+    # Stylesheets: copy the site's own; fonts stay on their CDNs.
+    def css(m: re.Match) -> str:
+        href = re.search(r"href=(['\"])(.*?)\1", m.group(0)).group(2)
+        if ORIGIN not in html.unescape(href):
+            return m.group(0)
+        return f'<link rel="stylesheet" href="{localize(href, "css")}">'
+
+    page = re.sub(r"<link[^>]+rel=['\"]stylesheet['\"][^>]*>", css, page)
+
+    # Scripts: keep only the theme's own bundles (menu, app bar, layout).
+    def script(m: re.Match) -> str:
+        src = re.search(r"src=(['\"])(.*?)\1", m.group(1) or "")
+        if src and is_theme_script(src.group(2)):
+            rel = localize(src.group(2), "js")
+            if (ROOT / rel).stat().st_size:  # CSS-only entries ship an empty .js
+                return f'<script defer src="{rel}"></script>'
+        return ""
+
+    page = re.sub(r"<script\b([^>]*)>.*?</script>", script, page, flags=re.S)
+    page = re.sub(r"<noscript\b.*?</noscript>", "", page, flags=re.S)
+    page = re.sub(r"<link[^>]+rel=['\"](?:canonical|alternate|shortlink|preload|modulepreload|dns-prefetch|preconnect|EditURI|https://api\.w\.org/)['\"][^>]*>", "", page)
+    page = re.sub(r"<meta[^>]+(?:name|property)=['\"](?:robots|og:[^'\"]+|twitter:[^'\"]+|article:[^'\"]+|description|parsely-[^'\"]+)['\"][^>]*>", "", page)
+    page = re.sub(r"<title>.*?</title>", f'<title>{title}</title>\n<meta name="robots" content="noindex,nofollow">', page, count=1, flags=re.S)
+
+    # Root-relative links point at the live site.
+    page = re.sub(r"""(href|action)=(['"])/(?!/)""", rf"\1=\2{ORIGIN}/", page)
+    return page
+
+
+def add_hub_links(page: str) -> str:
+    """One hub link in the umbrella nav, the fullscreen menu and the footer."""
+    # Umbrella nav, App Bar masthead (homepage): links are bare <a> in a <nav>.
+    m = re.search(r'(<nav[^>]*aria-label="Umbrella navigation"[^>]*>)(.*?)(</nav>)', page, flags=re.S)
+    if m:
+        link_class = re.search(r'<a class="([^"]+)"', m.group(2)).group(1)
+        link = f'<a class="{link_class}" href="{HUB_HREF}">{HUB_LABEL}</a>'
+        page = page[: m.end(2)] + link + page[m.end(2) :]
+
+    # Menu lists (legacy header umbrella, fullscreen menu, footer): the item
+    # goes after "Faculty & Staff" in the umbrella lists, after "Newsletter"
+    # in the footer's.
+    item = f'<li class="menu-item menu-item-type-post_type menu-item-object-page"><a href="{HUB_HREF}">{HUB_LABEL}</a></li>'
+    page, n_umbrella = re.subn(
+        r'(<li[^>]*menu-item-242854[^>]*><a href="[^"]*">Faculty &(?:amp|#038); Staff</a></li>)', rf"\1 {item}", page
+    )
+    footer_start = page.find("<footer")
+    head, footer = page[:footer_start], page[footer_start:]
+    footer, n_footer = re.subn(r'(<li[^>]*><a href="[^"]*">Newsletter</a></li>)', rf"\1 {item}", footer, count=1)
+    assert n_umbrella >= 1 and n_footer == 1, (n_umbrella, n_footer)
+    return head + footer
+
+
+def remove_announcements(page: str) -> str:
+    """Drops the announcements row and the same menu inside the fullscreen menu."""
+    # The App Bar row: the .ngn-bar whose nav is labeled "Announcements".
+    page, n_bar = re.subn(
+        r'<div class="ngn-bar[^"]*"><div class="bar__wrapper[^"]*"><nav[^>]*aria-label="Announcements"[^>]*>.*?</nav></div></div>',
+        "",
+        page,
+        flags=re.S,
+    )
+    page, n_menu = re.subn(
+        r'<div class="fullscreen-menu__primary-menu">\s*<ul id="menu-university-announcements[^"]*"[^>]*>.*?</ul>\s*</div>',
+        "",
+        page,
+        flags=re.S,
+    )
+    assert n_menu == 1, n_menu
+    return page
+
+
+# --- the hub page ---------------------------------------------------------
+
+HEADLINE_LEAD = (
+    "is-family-display-condensed is-weight-medium is-size-23 has-line-height-28 has-letter-spacing-minimal "
+    "medium:is-family-display-condensed medium:is-weight-medium medium:is-size-28 medium:has-line-height-36 medium:has-letter-spacing-minimal "
+    "expanded:is-family-display-condensed expanded:is-weight-medium expanded:is-size-34 expanded:has-line-height-40 expanded:has-letter-spacing-minimal "
+    "hover:group:has-color-shift active:group:has-color-shift"
+)
+HEADLINE = (
+    "is-family-display-condensed is-weight-medium is-size-19 has-line-height-24 has-letter-spacing-moderate "
+    "hover:group:has-color-shift active:group:has-color-shift"
+)
+BLURB = "blurb is-family-sans is-weight-light is-size-15 has-line-height-20 has-letter-spacing-comfortable has-mt-micro hover:group:has-color-shift active:group:has-color-shift"
+META = "is-family-sans is-weight-normal is-size-13 has-line-height-16 has-letter-spacing-slight has-mt-base has-mb-none"
+LABEL = "is-family-sans is-weight-bold is-size-13 has-line-height-16 has-pt-micro has-mb-base has-letter-spacing-slight is-uppercase has-mt-base"
+
+
+def story_link(faq: dict, lead: bool) -> str:
+    """The homepage's story link: image beside the text for the lead, a 72px thumbnail for the rest."""
+    text = (
+        f'<h2 class="{HEADLINE_LEAD if lead else HEADLINE}">{faq["title"]}</h2>'
+        f'<div class="{BLURB}">{faq["blurb"]}</div>'
+        f'<p class="{META}">Last updated {faq["updated"]}</p>'
+    )
+    alt = html.escape(faq["alt"])
+    if lead:
+        src = faq["image"]
+        return (
+            '<div class="story-link-v3 is-mode-rich">'
+            f'<a href="{faq["href"]}" class="group focus-visible:has-outline has-decoration-none is-flex-col compact:is-flex-col '
+            'expanded:is-flex-row-reverse expanded:is-justify-between has-gap-medium">'
+            '<div class="has-grow-off has-shrink-on is-aspect-3-2 has-basis-half">'
+            f'<img width="840" height="560" src="{src}?w=840" srcset="{src}?w=840 840w, {src}?w=1260 1260w" '
+            'sizes="(min-width: 840px) 420px, 100vw" class="is-max-width should-fill-width is-aspect-3-2 is-fit-cover" '
+            f'alt="{alt}" decoding="async"></div>'
+            f'<div class="is-post-link-elements-text is-flex is-flex-col has-basis-half">{text}</div>'
+            "</a></div>"
+        )
+    src = f'{faq["image"]}?w=144&h=144&crop=1'
+    return (
+        '<div class="story-link-v3 is-mode-rich">'
+        f'<a href="{faq["href"]}" class="group focus-visible:has-outline has-decoration-none is-flex-row-reverse is-flex-wrap '
+        'is-justify-between has-gap-component">'
+        '<div class="has-grow-off has-shrink-on is-aspect-1-1 is-media-72 has-basis-custom" style="--flex-basis: 72px">'
+        f'<img width="72" height="72" src="{src}" class="is-max-width should-fill-width is-aspect-1-1 is-fit-cover" alt="{alt}" decoding="async"></div>'
+        f'<div class="is-post-link-elements-text has-grow-on has-basis-0">{text}</div>'
+        "</a></div>"
+    )
+
+
+def section_links(faq: dict) -> str:
+    links = "".join(
+        f'<a class="has-inherit-color has-text-nowrap" href="{faq["href"]}{anchor}">{label}</a>'
+        for label, anchor in faq["sections"]
+    )
+    return (
+        '<nav class="is-flex is-flex-wrap is-items-center is-family-sans is-weight-normal is-size-13 has-line-height-16 '
+        f'has-letter-spacing-slight has-gap-medium has-mt-medium" aria-label="{faq["title"]} sections">{links}</nav>'
+    )
+
+
+def hub_main() -> str:
+    lead, rest = FAQS[0], FAQS[1:]
+    older = "".join(f'<div class="layout__cell is-flex is-flex-col">{story_link(f, lead=False)}</div>' for f in rest)
+    return f"""
+<div class="page__content">
+<div class="wp-block-group is-max-width-5 is-mx-auto post-header has-mb-section is-layout-constrained wp-block-group-is-layout-constrained">
+<h1 class="wp-block-heading has-text-align-center body-title is-wrap-balance is-max-width-5 has-balanced-text">University FAQs</h1>
+<p class="has-text-align-center is-max-width-5 has-headline-regular-font-size wp-block-paragraph">Northeastern’s answers on university-wide developments, updated as new information becomes available.</p>
+</div>
+<section class="layout alignregion is-screen-px-responsive has-mb-region has-top-section-divider">
+<section class="layout__body is-list expanded:is-grid-large has-gap-expanded has-horizontal-divider expanded:has-vertical-divider">
+<div class="layout__cell is-flex is-flex-col has-basis-full expanded:is-col-span-16">
+<header class="layout__header is-flex is-justify-between has-mb-base"><h2 class="{LABEL}">Latest update</h2></header>
+{story_link(lead, lead=True)}
+{section_links(lead)}
+</div>
+<div class="layout__cell is-flex is-flex-col has-basis-full expanded:is-col-span-8">
+<section class="layout">
+<header class="layout__header is-flex is-justify-between has-mb-base"><h2 class="{LABEL}">More FAQs</h2></header>
+<section class="layout__body is-list has-gap-expanded has-horizontal-divider">{older}</section>
+</section>
+</div>
+</section>
+</section>
+</div>
+"""
+
+
+def build() -> None:
+    home = (SRC / "home.html").read_text()
+    shell = (SRC / "shell.html").read_text()
+
+    home = strip_and_localize(home, "Northeastern Global News (prototype)")
+    home = add_hub_links(remove_announcements(home))
+    home = home.replace(f'href="{ORIGIN}" rel="home"', 'href="homepage.html" rel="home"')
+    (ROOT / "homepage.html").write_text(home)
+
+    hub = strip_and_localize(shell, f"{HUB_LABEL} - Northeastern Global News (prototype)")
+    hub = add_hub_links(remove_announcements(hub))
+    hub, n = re.subn(r"(<main\b[^>]*>).*?(</main>)", lambda m: m.group(1) + hub_main() + m.group(2), hub, count=1, flags=re.S)
+    assert n == 1
+    hub = re.sub(r"page-id-\d+", "", hub, count=1)
+    hub = hub.replace("Federal Landscape: Frequently Asked Questions", HUB_LABEL)  # the header's copy of the page title
+    hub = hub.replace(f'href="{ORIGIN}" rel="home"', 'href="homepage.html" rel="home"')
+    (ROOT / "index.html").write_text(hub)
+    (ROOT / ".nojekyll").write_text("")
+    print("built", len(home), len(hub), "assets", len(assets))
+
+
+if __name__ == "__main__":
+    if "fetch" in sys.argv:
+        fetch()
+    build()
