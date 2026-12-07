@@ -10,6 +10,7 @@ site, then python3 build.py to rebuild the pages. Header, footer, stylesheets
 and theme scripts are the live site's own; only url() paths are made absolute.
 """
 import html
+import hashlib
 import re
 import subprocess
 import sys
@@ -414,10 +415,13 @@ def build_umbrella_options(home: str) -> None:
     top = re.sub(r"<main\b.*?</main>|<footer\b.*?</footer>|<script\b.*?</script>", "", home, flags=re.S)
     rows = ""
     for key, label, change in OPTIONS:
-        (ROOT / f"umbrella-{key}.html").write_text(change(top))
+        html = change(top)
+        (ROOT / f"umbrella-{key}.html").write_text(html)
+        # The stamp changes with the page, so a browser never shows a frame it cached from an earlier build.
+        stamp = hashlib.md5(html.encode()).hexdigest()[:8]
         rows += (
             f'<section class="option"><h2>{label}</h2><p>&nbsp;</p>'
-            f'<div class="frame"><iframe src="umbrella-{key}.html" title="{label}" scrolling="no"></iframe></div></section>\n'
+            f'<div class="frame"><iframe src="umbrella-{key}.html?v={stamp}" title="{label}" scrolling="no"></iframe></div></section>\n'
         )
     (ROOT / "umbrella.html").write_text(COMPARE.replace("__ROWS__", rows))
 
