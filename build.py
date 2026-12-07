@@ -366,8 +366,8 @@ OPTIONS = [
     ("today", "Eight links, no fix", lambda p: p),
     ("a", "A. Social icons hidden below 1200px", hide_social_below_large),
     ("b", "B. Links clip instead of spilling over", keep_links_clipped),
-    ("chosen", "B with a cue: fade and arrow when links are hidden (in the prototype)", scroll_cue),
-    ("ab", "A + B together", lambda p: keep_links_clipped(hide_social_below_large(p))),
+    ("chosen", "B with a cue: fade and arrow when links are hidden", scroll_cue),
+    ("ab", "A + B with the cue (in the prototype)", lambda p: scroll_cue(hide_social_below_large(p))),
     ("c", "C. Label shortened to “FAQs”", shorten_label),
     ("d", "D. Gap between links 8px below 1200px", tighten_link_gap),
     ("e", "E. Black bar shown only from 1200px", show_bar_from_large),
@@ -446,7 +446,7 @@ def build() -> None:
     home = add_hub_links(remove_announcements(home))
     home = home.replace(f'href="{ORIGIN}" rel="home"', 'href="homepage.html" rel="home"')
     build_umbrella_options(home)
-    home = scroll_cue(home)
+    home = scroll_cue(hide_social_below_large(home))
     (ROOT / "homepage.html").write_text(home)
 
     # The hub sits under the same masthead, menu and footer as the homepage.
