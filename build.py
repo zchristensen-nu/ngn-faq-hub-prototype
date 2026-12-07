@@ -283,10 +283,170 @@ def hub_main() -> str:
 """
 
 
+# --- umbrella bar options -------------------------------------------------
+# With an eighth link the umbrella links run into the social icons between
+# 840px and about 973px wide. Each option is the masthead with one change,
+# made with classes the design system already ships.
+
+
+def retag(page: str, label: str, edit) -> str:
+    """Rewrites the class list of the <nav> carrying this aria-label."""
+    m = re.search(rf'<nav class="([^"]*)" aria-label="{label}">', page)
+    assert m, label
+    return page[: m.start(1)] + edit(m.group(1)) + page[m.end(1) :]
+
+
+def hide_social_below_large(page: str) -> str:
+    # ponytail: mock-only media query; the real change is a Visibility setting on the trailing links.
+    return page.replace("</head>", '<style>@media(max-width:1199px){nav[aria-label="Social media"]{display:none}}</style></head>', 1)
+
+
+def keep_links_clipped(page: str) -> str:
+    return retag(page, "Umbrella navigation", lambda c: c.replace(" expanded:has-overflow-x-visible", ""))
+
+
+def tighten_link_gap(page: str) -> str:
+    return retag(page, "Umbrella navigation", lambda c: c.replace("has-gap-medium", "has-gap-compact large:has-gap-medium"))
+
+
+def show_bar_from_large(page: str) -> str:
+    old = 'has-inverse-surface-color-scheme is-hidden expanded:is-visible"'
+    assert old in page
+    return page.replace(old, 'has-inverse-surface-color-scheme is-hidden large:is-visible"', 1)
+
+
+def shorten_label(page: str) -> str:
+    return page.replace(f">{HUB_LABEL}</a>", ">FAQs</a>")
+
+
+# The chosen fix: links scroll sideways inside their own box, and the bar says so.
+# 32px fade = the "large" spacing step (has-px-large); 8px button padding = "base" (has-px-base).
+CUE = """<style>
+nav[aria-label="Umbrella navigation"]{--fade-l:0px;--fade-r:0px;-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fade-l),#000 calc(100% - var(--fade-r)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--fade-l),#000 calc(100% - var(--fade-r)),transparent)}
+nav[aria-label="Umbrella navigation"][data-more-left]{--fade-l:32px}
+nav[aria-label="Umbrella navigation"][data-more-right]{--fade-r:32px}
+@media(prefers-reduced-motion:no-preference){nav[aria-label="Umbrella navigation"]{scroll-behavior:smooth}}
+.umbrella-more{align-self:stretch;display:flex;align-items:center;background:none;border:0;color:inherit;cursor:pointer;padding:0 8px;margin:0 -8px}
+.umbrella-more[hidden]{display:none}
+.umbrella-more[data-back] svg{transform:scaleX(-1)}
+</style>
+<script>
+(() => {
+  const nav = document.querySelector('nav[aria-label="Umbrella navigation"]');
+  const more = nav.nextElementSibling;
+  const sync = () => {
+    const right = nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 1;
+    nav.toggleAttribute('data-more-left', nav.scrollLeft > 1);
+    nav.toggleAttribute('data-more-right', right);
+    more.hidden = !right && nav.scrollLeft <= 1;
+    more.toggleAttribute('data-back', !right);
+  };
+  nav.addEventListener('scroll', sync, { passive: true });
+  new ResizeObserver(sync).observe(nav);
+  more.addEventListener('click', () => nav.scrollBy({ left: more.hasAttribute('data-back') ? -nav.scrollWidth : nav.clientWidth }));
+  sync();
+})();
+</script>"""
+# Pointer-only shortcut: keyboard and screen-reader users already reach every link, and focus scrolls it into view.
+MORE = (
+    '<button type="button" class="umbrella-more" aria-hidden="true" tabindex="-1" hidden>'
+    '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3l5 5-5 5"/></svg>'
+    "</button>"
+)
+
+
+def scroll_cue(page: str) -> str:
+    page, n = re.subn(r'(<nav class="[^"]*" aria-label="Umbrella navigation".*?</nav>)', lambda m: m.group(1) + MORE, keep_links_clipped(page), flags=re.S)
+    assert n == 1
+    assert "</body>" in page
+    return page.replace("</body>", CUE + "</body>", 1)
+
+
+OPTIONS = [
+    ("today", "Eight links, no fix", lambda p: p),
+    ("a", "A. Social icons hidden below 1200px", hide_social_below_large),
+    ("b", "B. Links clip instead of spilling over", keep_links_clipped),
+    ("chosen", "B with a cue: fade and arrow when links are hidden (in the prototype)", scroll_cue),
+    ("ab", "A + B together", lambda p: keep_links_clipped(hide_social_below_large(p))),
+    ("c", "C. Label shortened to “FAQs”", shorten_label),
+    ("d", "D. Gap between links 8px below 1200px", tighten_link_gap),
+    ("e", "E. Black bar shown only from 1200px", show_bar_from_large),
+]
+
+COMPARE = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Umbrella bar options (prototype)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap">
+<style>
+/* This page is the comparison tool, not part of the site: it only frames the mastheads. */
+body{margin:0;padding:24px;font:15px/1.4 Lato,system-ui,sans-serif;color:#111;background:#f3f3f3}
+h1{font-size:19px;margin:0 0 16px}
+.control{display:flex;align-items:center;gap:12px;margin:0 0 24px;position:sticky;top:0;background:#f3f3f3;padding:8px 0;z-index:1}
+.control input{flex:0 1 360px}
+.option{margin:0 0 24px}
+.option h2{font-size:15px;margin:0 0 4px}
+.option p{margin:0 0 8px;color:#555}
+.frame{overflow-x:auto}
+iframe{display:block;border:0;height:128px;background:#fff}
+</style>
+<h1>Umbrella bar with the “University FAQs” link</h1>
+<label class="control">Window width <input id="w" type="range" min="840" max="1280" step="10" value="900"> <output id="out">900px</output></label>
+__ROWS__
+<script>
+const w = document.getElementById('w'), out = document.getElementById('out');
+function status(doc) {
+  const links = doc.querySelector('nav[aria-label="Umbrella navigation"]');
+  if (getComputedStyle(links.closest('.ngn-bar')).display === 'none') return 'Black bar hidden at this width';
+  const social = doc.querySelector('nav[aria-label="Social media"]');
+  const last = links.lastElementChild.getBoundingClientRect().right;
+  const spill = Math.round(links.scrollWidth - links.clientWidth);
+  const iconsShown = getComputedStyle(social).display !== 'none';
+  if (spill <= 0) return iconsShown ? 'All links fit' : 'All links fit; social icons hidden';
+  if (getComputedStyle(links).overflowX === 'visible' && iconsShown && last > social.getBoundingClientRect().left)
+    return 'Links overlap the social icons by ' + Math.round(last - social.getBoundingClientRect().left) + 'px';
+  if (getComputedStyle(links).overflowX === 'visible' && iconsShown)
+    return 'Links fit, but run ' + spill + 'px into the space before the icons';
+  if (doc.querySelector('.umbrella-more')) return spill + 'px of links scroll out of view; fade and arrow shown (the arrow scrolls them in, then back)';
+  return 'Last link cut off by ' + spill + 'px';
+}
+function update() {
+  out.textContent = w.value + 'px';
+  for (const f of document.querySelectorAll('iframe')) {
+    f.style.width = w.value + 'px';
+    if (f.contentDocument && f.contentDocument.querySelector('.ngn-bar'))
+      f.closest('.option').querySelector('p').textContent = status(f.contentDocument);
+  }
+}
+w.addEventListener('input', update);
+for (const f of document.querySelectorAll('iframe')) f.addEventListener('load', update);
+update();
+</script>
+</html>
+"""
+
+
+def build_umbrella_options(home: str) -> None:
+    # Masthead only: no main, footer or scripts.
+    top = re.sub(r"<main\b.*?</main>|<footer\b.*?</footer>|<script\b.*?</script>", "", home, flags=re.S)
+    rows = ""
+    for key, label, change in OPTIONS:
+        (ROOT / f"umbrella-{key}.html").write_text(change(top))
+        rows += (
+            f'<section class="option"><h2>{label}</h2><p>&nbsp;</p>'
+            f'<div class="frame"><iframe src="umbrella-{key}.html" title="{label}" scrolling="no"></iframe></div></section>\n'
+        )
+    (ROOT / "umbrella.html").write_text(COMPARE.replace("__ROWS__", rows))
+
+
 def build() -> None:
     home = strip_and_localize((SRC / "home.html").read_text(), "Northeastern Global News (prototype)")
     home = add_hub_links(remove_announcements(home))
     home = home.replace(f'href="{ORIGIN}" rel="home"', 'href="homepage.html" rel="home"')
+    build_umbrella_options(home)
+    home = scroll_cue(home)
     (ROOT / "homepage.html").write_text(home)
 
     # The hub sits under the same masthead, menu and footer as the homepage.

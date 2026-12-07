@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Umbrella bar options (prototype)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap">
+<style>
+/* This page is the comparison tool, not part of the site: it only frames the mastheads. */
+body{margin:0;padding:24px;font:15px/1.4 Lato,system-ui,sans-serif;color:#111;background:#f3f3f3}
+h1{font-size:19px;margin:0 0 16px}
+.control{display:flex;align-items:center;gap:12px;margin:0 0 24px;position:sticky;top:0;background:#f3f3f3;padding:8px 0;z-index:1}
+.control input{flex:0 1 360px}
+.option{margin:0 0 24px}
+.option h2{font-size:15px;margin:0 0 4px}
+.option p{margin:0 0 8px;color:#555}
+.frame{overflow-x:auto}
+iframe{display:block;border:0;height:128px;background:#fff}
+</style>
+<h1>Umbrella bar with the “University FAQs” link</h1>
+<label class="control">Window width <input id="w" type="range" min="840" max="1280" step="10" value="900"> <output id="out">900px</output></label>
+<section class="option"><h2>Eight links, no fix</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-today.html" title="Eight links, no fix" scrolling="no"></iframe></div></section>
+<section class="option"><h2>A. Social icons hidden below 1200px</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-a.html" title="A. Social icons hidden below 1200px" scrolling="no"></iframe></div></section>
+<section class="option"><h2>B. Links clip instead of spilling over</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-b.html" title="B. Links clip instead of spilling over" scrolling="no"></iframe></div></section>
+<section class="option"><h2>B with a cue: fade and arrow when links are hidden (in the prototype)</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-chosen.html" title="B with a cue: fade and arrow when links are hidden (in the prototype)" scrolling="no"></iframe></div></section>
+<section class="option"><h2>A + B together</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-ab.html" title="A + B together" scrolling="no"></iframe></div></section>
+<section class="option"><h2>C. Label shortened to “FAQs”</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-c.html" title="C. Label shortened to “FAQs”" scrolling="no"></iframe></div></section>
+<section class="option"><h2>D. Gap between links 8px below 1200px</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-d.html" title="D. Gap between links 8px below 1200px" scrolling="no"></iframe></div></section>
+<section class="option"><h2>E. Black bar shown only from 1200px</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-e.html" title="E. Black bar shown only from 1200px" scrolling="no"></iframe></div></section>
+
+<script>
+const w = document.getElementById('w'), out = document.getElementById('out');
+function status(doc) {
+  const links = doc.querySelector('nav[aria-label="Umbrella navigation"]');
+  if (getComputedStyle(links.closest('.ngn-bar')).display === 'none') return 'Black bar hidden at this width';
+  const social = doc.querySelector('nav[aria-label="Social media"]');
+  const last = links.lastElementChild.getBoundingClientRect().right;
+  const spill = Math.round(links.scrollWidth - links.clientWidth);
+  const iconsShown = getComputedStyle(social).display !== 'none';
+  if (spill <= 0) return iconsShown ? 'All links fit' : 'All links fit; social icons hidden';
+  if (getComputedStyle(links).overflowX === 'visible' && iconsShown && last > social.getBoundingClientRect().left)
+    return 'Links overlap the social icons by ' + Math.round(last - social.getBoundingClientRect().left) + 'px';
+  if (getComputedStyle(links).overflowX === 'visible' && iconsShown)
+    return 'Links fit, but run ' + spill + 'px into the space before the icons';
+  if (doc.querySelector('.umbrella-more')) return spill + 'px of links scroll out of view; fade and arrow shown (the arrow scrolls them in, then back)';
+  return 'Last link cut off by ' + spill + 'px';
+}
+function update() {
+  out.textContent = w.value + 'px';
+  for (const f of document.querySelectorAll('iframe')) {
+    f.style.width = w.value + 'px';
+    if (f.contentDocument && f.contentDocument.querySelector('.ngn-bar'))
+      f.closest('.option').querySelector('p').textContent = status(f.contentDocument);
+  }
+}
+w.addEventListener('input', update);
+for (const f of document.querySelectorAll('iframe')) f.addEventListener('load', update);
+update();
+</script>
+</html>
