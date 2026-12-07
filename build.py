@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the two prototype pages from copies of the live site.
 
-  index.html     the "University FAQs" hub page (new)
+  index.html     the "University FAQs" hub page (new), under the same masthead
   homepage.html  the homepage with the announcements row removed and one
                  "University FAQs" link in the umbrella nav, menu and footer
 
@@ -26,6 +26,10 @@ HUB_HREF = "./"
 
 # Order: most recently updated first. Copy is drawn from each FAQ's own
 # sections and questions; dates are the "Last updated" line on each page.
+#
+# Sections: Federal Landscape's are the page's own. The other two pages have
+# no sections today, so theirs are proposed groupings; each links to the first
+# question of its group through the anchor that question already has.
 FAQS = [
     {
         "title": "Federal Landscape",
@@ -49,6 +53,13 @@ FAQS = [
         "blurb": "Why Marymount Manhattan College merged with Northeastern, and what it means for the college’s name and its campus in New York City.",
         "image": f"{ORIGIN}/wp-content/uploads/2024/05/Marymount1400.jpg",
         "alt": "The Marymount Manhattan College building in New York City.",
+        "sections": [
+            ("The Merger", "#h-why-did-marymount-manhattan-college-merge-with-northeastern-university"),
+            ("Academic Programs", "#h-how-did-the-merger-affect-mmc-s-existing-degree-programs"),
+            ("Tuition and Financial Aid", "#h-how-does-the-merger-affect-tuition-and-financial-aid-for-currently-enrolled-mmc-students"),
+            ("Faculty and Staff", "#h-how-does-the-merger-affect-the-employment-of-mmc-faculty-and-staff"),
+            ("Legacy and Growth", "#h-how-will-northeastern-university-new-york-city-preserve-mmc-s-unique-legacy"),
+        ],
     },
     {
         "title": "Safe Campuses, Civil Discourse",
@@ -57,6 +68,14 @@ FAQS = [
         "blurb": "University policy on demonstrations and campus safety, and how to report bias, harassment or discrimination.",
         "image": f"{ORIGIN}/wp-content/uploads/2023/12/neu_4f22p968g.jpg",
         "alt": "Northeastern’s Boston campus.",
+        "sections": [
+            ("University Statements", "#h-did-northeastern-s-leadership-release-a-statement-following-the-attack-on-israel"),
+            ("Campus Safety", "#h-what-is-the-administration-doing-to-protect-nbsp-students-on-northeastern-s-campuses"),
+            ("Protests and Demonstrations", "#h-what-are-the-university-s-policies-for-holding-protests-demonstrations-on-campus"),
+            ("Discipline and Policy", "#h-what-is-the-disciplinary-process-for-students-who-violate-the-university-s-policy-on-events-or-hate-speech"),
+            ("The Encampment", "#h-what-are-the-basic-facts-surrounding-the-encampment-that-took-place-on-northeastern-s-boston-campus"),
+            ("Support and Reporting", "#h-where-can-students-find-support-and-resources"),
+        ],
     },
 ]
 
@@ -69,7 +88,6 @@ def fetch() -> None:
     SRC.mkdir(exist_ok=True)
     bust = int(time.time())  # the edge cache can serve a months-old copy
     (SRC / "home.html").write_bytes(curl(f"{ORIGIN}/?proto={bust}"))
-    (SRC / "shell.html").write_bytes(curl(f"{ORIGIN}/federal-landscape-faq/?proto={bust}"))
 
 
 # --- assets ---------------------------------------------------------------
@@ -183,110 +201,99 @@ def remove_announcements(page: str) -> str:
 
 
 # --- the hub page ---------------------------------------------------------
+# Every class below is a design-system utility or a class the homepage's own
+# story links and layouts carry; the page adds no stylesheet.
 
-HEADLINE_LEAD = (
+TITLE = (  # Display_SM_Light, stepping up to Display_LG_Light from the expanded breakpoint
+    "is-family-serif-display is-weight-light is-size-34 has-line-height-40 has-letter-spacing-none "
+    "expanded:is-size-48 expanded:has-line-height-48 has-my-none"
+)
+DEK = "is-family-sans is-weight-light is-size-19 has-line-height-28 has-letter-spacing-comfortable has-mt-compact has-mb-none"
+HEADLINE = (
     "is-family-display-condensed is-weight-medium is-size-23 has-line-height-28 has-letter-spacing-minimal "
     "medium:is-family-display-condensed medium:is-weight-medium medium:is-size-28 medium:has-line-height-36 medium:has-letter-spacing-minimal "
-    "expanded:is-family-display-condensed expanded:is-weight-medium expanded:is-size-34 expanded:has-line-height-40 expanded:has-letter-spacing-minimal "
-    "hover:group:has-color-shift active:group:has-color-shift"
-)
-HEADLINE = (
-    "is-family-display-condensed is-weight-medium is-size-19 has-line-height-24 has-letter-spacing-moderate "
     "hover:group:has-color-shift active:group:has-color-shift"
 )
 BLURB = "blurb is-family-sans is-weight-light is-size-15 has-line-height-20 has-letter-spacing-comfortable has-mt-micro hover:group:has-color-shift active:group:has-color-shift"
 META = "is-family-sans is-weight-normal is-size-13 has-line-height-16 has-letter-spacing-slight has-mt-base has-mb-none"
-LABEL = "is-family-sans is-weight-bold is-size-13 has-line-height-16 has-pt-micro has-mb-base has-letter-spacing-slight is-uppercase has-mt-base"
+LABEL = "is-family-sans is-weight-bold is-size-13 has-line-height-16 has-letter-spacing-slight is-uppercase has-mt-none has-mb-base"
+SECTION_LINK = (
+    "is-family-sans is-weight-normal is-size-15 has-line-height-20 has-inherit-color has-decoration-none "
+    "hover:has-decoration-underline focus-visible:has-decoration-underline"
+)
 
 
-def story_link(faq: dict, lead: bool) -> str:
-    """The homepage's story link: image beside the text for the lead, a 72px thumbnail for the rest."""
-    text = (
-        f'<h2 class="{HEADLINE_LEAD if lead else HEADLINE}">{faq["title"]}</h2>'
-        f'<div class="{BLURB}">{faq["blurb"]}</div>'
-        f'<p class="{META}">Last updated {faq["updated"]}</p>'
-    )
-    alt = html.escape(faq["alt"])
-    if lead:
-        src = faq["image"]
-        return (
-            '<div class="story-link-v3 is-mode-rich">'
-            f'<a href="{faq["href"]}" class="group focus-visible:has-outline has-decoration-none is-flex-col compact:is-flex-col '
-            'expanded:is-flex-row-reverse expanded:is-justify-between has-gap-medium">'
-            '<div class="has-grow-off has-shrink-on is-aspect-3-2 has-basis-half">'
-            f'<img width="840" height="560" src="{src}?w=840" srcset="{src}?w=840 840w, {src}?w=1260 1260w" '
-            'sizes="(min-width: 840px) 420px, 100vw" class="is-max-width should-fill-width is-aspect-3-2 is-fit-cover" '
-            f'alt="{alt}" decoding="async"></div>'
-            f'<div class="is-post-link-elements-text is-flex is-flex-col has-basis-half">{text}</div>'
-            "</a></div>"
-        )
-    src = f'{faq["image"]}?w=144&h=144&crop=1'
+def story_link(faq: dict) -> str:
+    """The homepage's story link, text beside a 3:2 image from the expanded breakpoint."""
+    src = faq["image"]
     return (
         '<div class="story-link-v3 is-mode-rich">'
-        f'<a href="{faq["href"]}" class="group focus-visible:has-outline has-decoration-none is-flex-row-reverse is-flex-wrap '
-        'is-justify-between has-gap-component">'
-        '<div class="has-grow-off has-shrink-on is-aspect-1-1 is-media-72 has-basis-custom" style="--flex-basis: 72px">'
-        f'<img width="72" height="72" src="{src}" class="is-max-width should-fill-width is-aspect-1-1 is-fit-cover" alt="{alt}" decoding="async"></div>'
-        f'<div class="is-post-link-elements-text has-grow-on has-basis-0">{text}</div>'
-        "</a></div>"
+        f'<a href="{faq["href"]}" class="group focus-visible:has-outline has-decoration-none is-flex-col compact:is-flex-col '
+        'expanded:is-flex-row-reverse expanded:is-justify-between has-gap-medium">'
+        '<div class="has-grow-off has-shrink-on is-aspect-3-2 has-basis-half">'
+        f'<img width="840" height="560" src="{src}?w=840" srcset="{src}?w=840 840w, {src}?w=1260 1260w" '
+        'sizes="(min-width: 840px) 420px, 100vw" class="is-max-width should-fill-width is-aspect-3-2 is-fit-cover" '
+        f'alt="{html.escape(faq["alt"])}" decoding="async"></div>'
+        '<div class="is-post-link-elements-text is-flex is-flex-col has-basis-half">'
+        f'<h2 class="{HEADLINE}">{faq["title"]}</h2>'
+        f'<div class="{BLURB}">{faq["blurb"]}</div>'
+        f'<p class="{META}">Last updated {faq["updated"]}</p>'
+        "</div></a></div>"
     )
 
 
-def section_links(faq: dict) -> str:
+def section_list(faq: dict) -> str:
+    """A FAQ's sections, each a jump link into the live page."""
     links = "".join(
-        f'<a class="has-inherit-color has-text-nowrap" href="{faq["href"]}{anchor}">{label}</a>'
+        f'<div class="layout__cell is-flex is-flex-col"><a class="{SECTION_LINK}" href="{faq["href"]}{anchor}">{label}</a></div>'
         for label, anchor in faq["sections"]
     )
     return (
-        '<nav class="is-flex is-flex-wrap is-items-center is-family-sans is-weight-normal is-size-13 has-line-height-16 '
-        f'has-letter-spacing-slight has-gap-medium has-mt-medium" aria-label="{faq["title"]} sections">{links}</nav>'
+        f'<nav class="layout" aria-label="{faq["title"]} sections">'
+        f'<h3 class="{LABEL}">Sections</h3>'
+        f'<section class="layout__body is-list has-gap-compact">{links}</section>'
+        "</nav>"
+    )
+
+
+def faq_row(faq: dict) -> str:
+    return (
+        '<div class="layout__cell is-flex is-flex-col"><section class="layout">'
+        '<section class="layout__body is-list expanded:is-grid-large has-gap-expanded has-horizontal-divider expanded:has-vertical-divider">'
+        f'<div class="layout__cell is-flex is-flex-col has-basis-full expanded:is-col-span-16">{story_link(faq)}</div>'
+        f'<div class="layout__cell is-flex is-flex-col has-basis-full expanded:is-col-span-8">{section_list(faq)}</div>'
+        "</section></section></div>"
     )
 
 
 def hub_main() -> str:
-    lead, rest = FAQS[0], FAQS[1:]
-    older = "".join(f'<div class="layout__cell is-flex is-flex-col">{story_link(f, lead=False)}</div>' for f in rest)
+    rows = "".join(faq_row(f) for f in FAQS)
     return f"""
 <div class="page__content">
-<div class="wp-block-group is-max-width-5 is-mx-auto post-header has-mb-section is-layout-constrained wp-block-group-is-layout-constrained">
-<h1 class="wp-block-heading has-text-align-center body-title is-wrap-balance is-max-width-5 has-balanced-text">University FAQs</h1>
-<p class="has-text-align-center is-max-width-5 has-headline-regular-font-size wp-block-paragraph">Northeastern’s answers on university-wide developments, updated as new information becomes available.</p>
-</div>
+<section class="layout alignregion is-screen-px-responsive has-mt-extra-large has-mb-section">
+<header class="layout__header">
+<h1 class="{TITLE}">University FAQs</h1>
+<p class="{DEK}">Northeastern’s answers on university-wide developments, updated as new information becomes available.</p>
+</header>
+</section>
 <section class="layout alignregion is-screen-px-responsive has-mb-region has-top-section-divider">
-<section class="layout__body is-list expanded:is-grid-large has-gap-expanded has-horizontal-divider expanded:has-vertical-divider">
-<div class="layout__cell is-flex is-flex-col has-basis-full expanded:is-col-span-16">
-<header class="layout__header is-flex is-justify-between has-mb-base"><h2 class="{LABEL}">Latest update</h2></header>
-{story_link(lead, lead=True)}
-{section_links(lead)}
-</div>
-<div class="layout__cell is-flex is-flex-col has-basis-full expanded:is-col-span-8">
-<section class="layout">
-<header class="layout__header is-flex is-justify-between has-mb-base"><h2 class="{LABEL}">More FAQs</h2></header>
-<section class="layout__body is-list has-gap-expanded has-horizontal-divider">{older}</section>
-</section>
-</div>
-</section>
+<section class="layout__body is-list has-gap-expanded has-horizontal-divider has-pt-compact">{rows}</section>
 </section>
 </div>
 """
 
 
 def build() -> None:
-    home = (SRC / "home.html").read_text()
-    shell = (SRC / "shell.html").read_text()
-
-    home = strip_and_localize(home, "Northeastern Global News (prototype)")
+    home = strip_and_localize((SRC / "home.html").read_text(), "Northeastern Global News (prototype)")
     home = add_hub_links(remove_announcements(home))
     home = home.replace(f'href="{ORIGIN}" rel="home"', 'href="homepage.html" rel="home"')
     (ROOT / "homepage.html").write_text(home)
 
-    hub = strip_and_localize(shell, f"{HUB_LABEL} - Northeastern Global News (prototype)")
-    hub = add_hub_links(remove_announcements(hub))
-    hub, n = re.subn(r"(<main\b[^>]*>).*?(</main>)", lambda m: m.group(1) + hub_main() + m.group(2), hub, count=1, flags=re.S)
+    # The hub sits under the same masthead, menu and footer as the homepage.
+    hub, n = re.subn(r"(<main\b[^>]*>).*?(</main>)", lambda m: m.group(1) + hub_main() + m.group(2), home, count=1, flags=re.S)
     assert n == 1
-    hub = re.sub(r"page-id-\d+", "", hub, count=1)
-    hub = hub.replace("Federal Landscape: Frequently Asked Questions", HUB_LABEL)  # the header's copy of the page title
-    hub = hub.replace(f'href="{ORIGIN}" rel="home"', 'href="homepage.html" rel="home"')
+    hub = re.sub(r'<body class="[^"]*"', '<body class="wp-singular page-template-default page wp-theme-ngn-theme"', hub, count=1)
+    hub = hub.replace("<title>Northeastern Global News (prototype)</title>", f"<title>{HUB_LABEL} - Northeastern Global News (prototype)</title>")
     (ROOT / "index.html").write_text(hub)
     (ROOT / ".nojekyll").write_text("")
     print("built", len(home), len(hub), "assets", len(assets))
