@@ -351,9 +351,8 @@ def scroll_cue(page: str) -> str:
 OPTIONS = [
     ("today", "Eight links, no fix", lambda p: p),
     ("a", "A. Social icons hidden below 1200px", hide_social_below_large),
-    ("b", "B. Links clip instead of spilling over", keep_links_clipped),
-    ("chosen", "B with a cue: fade and arrow when links are hidden", scroll_cue),
-    ("ab", "A + B with the cue (in the prototype)", lambda p: scroll_cue(hide_social_below_large(p))),
+    ("b", "B. Links scroll in place, with a fade and arrow when some are hidden", scroll_cue),
+    ("ab", "A + B together (in the prototype)", lambda p: scroll_cue(hide_social_below_large(p))),
 ]
 
 COMPARE = """<!doctype html>
