@@ -24,15 +24,11 @@ iframe{display:block;border:0;height:128px;background:#fff}
 <section class="option"><h2>B. Links clip instead of spilling over</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-b.html" title="B. Links clip instead of spilling over" scrolling="no"></iframe></div></section>
 <section class="option"><h2>B with a cue: fade and arrow when links are hidden</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-chosen.html" title="B with a cue: fade and arrow when links are hidden" scrolling="no"></iframe></div></section>
 <section class="option"><h2>A + B with the cue (in the prototype)</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-ab.html" title="A + B with the cue (in the prototype)" scrolling="no"></iframe></div></section>
-<section class="option"><h2>C. Label shortened to “FAQs”</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-c.html" title="C. Label shortened to “FAQs”" scrolling="no"></iframe></div></section>
-<section class="option"><h2>D. Gap between links 8px below 1200px</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-d.html" title="D. Gap between links 8px below 1200px" scrolling="no"></iframe></div></section>
-<section class="option"><h2>E. Black bar shown only from 1200px</h2><p>&nbsp;</p><div class="frame"><iframe src="umbrella-e.html" title="E. Black bar shown only from 1200px" scrolling="no"></iframe></div></section>
 
 <script>
 const w = document.getElementById('w'), out = document.getElementById('out');
 function status(doc) {
   const links = doc.querySelector('nav[aria-label="Umbrella navigation"]');
-  if (getComputedStyle(links.closest('.ngn-bar')).display === 'none') return 'Black bar hidden at this width';
   const social = doc.querySelector('nav[aria-label="Social media"]');
   const last = links.lastElementChild.getBoundingClientRect().right;
   const spill = Math.round(links.scrollWidth - links.clientWidth);

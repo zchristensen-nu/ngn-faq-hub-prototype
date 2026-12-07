@@ -305,20 +305,6 @@ def keep_links_clipped(page: str) -> str:
     return retag(page, "Umbrella navigation", lambda c: c.replace(" expanded:has-overflow-x-visible", ""))
 
 
-def tighten_link_gap(page: str) -> str:
-    return retag(page, "Umbrella navigation", lambda c: c.replace("has-gap-medium", "has-gap-compact large:has-gap-medium"))
-
-
-def show_bar_from_large(page: str) -> str:
-    old = 'has-inverse-surface-color-scheme is-hidden expanded:is-visible"'
-    assert old in page
-    return page.replace(old, 'has-inverse-surface-color-scheme is-hidden large:is-visible"', 1)
-
-
-def shorten_label(page: str) -> str:
-    return page.replace(f">{HUB_LABEL}</a>", ">FAQs</a>")
-
-
 # The chosen fix: links scroll sideways inside their own box, and the bar says so.
 # 32px fade = the "large" spacing step (has-px-large); 8px button padding = "base" (has-px-base).
 CUE = """<style>
@@ -368,9 +354,6 @@ OPTIONS = [
     ("b", "B. Links clip instead of spilling over", keep_links_clipped),
     ("chosen", "B with a cue: fade and arrow when links are hidden", scroll_cue),
     ("ab", "A + B with the cue (in the prototype)", lambda p: scroll_cue(hide_social_below_large(p))),
-    ("c", "C. Label shortened to “FAQs”", shorten_label),
-    ("d", "D. Gap between links 8px below 1200px", tighten_link_gap),
-    ("e", "E. Black bar shown only from 1200px", show_bar_from_large),
 ]
 
 COMPARE = """<!doctype html>
@@ -399,7 +382,6 @@ __ROWS__
 const w = document.getElementById('w'), out = document.getElementById('out');
 function status(doc) {
   const links = doc.querySelector('nav[aria-label="Umbrella navigation"]');
-  if (getComputedStyle(links.closest('.ngn-bar')).display === 'none') return 'Black bar hidden at this width';
   const social = doc.querySelector('nav[aria-label="Social media"]');
   const last = links.lastElementChild.getBoundingClientRect().right;
   const spill = Math.round(links.scrollWidth - links.clientWidth);
